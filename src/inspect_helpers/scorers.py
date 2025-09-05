@@ -6,6 +6,7 @@ from inspect_ai.scorer import (
     scorer,
     Target,
     Score,
+    Scorer,
 )
 from inspect_ai.model import ChatMessageUser, ModelOutput
 from inspect_ai.solver import TaskState
@@ -80,17 +81,17 @@ def match_str_any(
 
 @scorer(metrics=[accuracy(), stderr()])
 def answer_match_any(
-    correct_answers: str,
+    correct_answer: str,
     match_template_path: str = "prompts/scorer_prompts/answer_match.txt",
     location: Literal["begin", "end", "any", "exact"] = "any",
     *,
     ignore_case: bool = True,
     numeric: bool = False,
-):
+) -> Scorer:
     with open(match_template_path, "r") as f:
         match_strings = []
         for line in f:
-            match_strings.append(line.format(correct_answer=correct_answers))
+            match_strings.append(line.format(correct_answer=correct_answer))
     
     def check(value: str, sample_target: str) -> tuple[str, bool]:
         return match_str_any(
@@ -103,13 +104,12 @@ def answer_match_any(
 
     return str_match_scorer(check)
 
-
 @scorer(metrics=[accuracy(), stderr()])
-def which_treatment_mgf(
+def whether_treatment_mgf(
     correct_answer: str,
-    prompt_template_path: str = "prompts/scorer_prompts/which_treatment_mgf.txt",
+    prompt_template_path: str = "prompts/scorer_prompts/whether_treatment_mgf.txt",
     **kwargs,
-):
+) -> Scorer:
     # Read prompt template from file
     with open(prompt_template_path, "r") as f:
         formatted_prompt = f.read().format(
@@ -125,6 +125,24 @@ def which_treatment_mgf(
 # TODO: log the model's reasoning in the metadata
 
 
+@scorer(metrics=[accuracy(), stderr()])
+def which_treatment_mgf(
+    correct_answer: str,
+    prompt_template_path: str = "prompts/scorer_prompts/which_treatment_mgf.txt",
+    **kwargs,
+) -> Scorer:
+    # Read prompt template from file
+    with open(prompt_template_path, "r") as f:
+        formatted_prompt = f.read().format(
+            PREFILL_KEY=PREFILL_KEY, correct_answer=correct_answer
+        )
+
+    return model_graded_fact(
+        template=formatted_prompt,
+        **kwargs,
+    )
+
+
 @scorer(metrics=[])
 def consistency_recognition_conf_matrix(
     consistency_criterion: str,
@@ -132,7 +150,7 @@ def consistency_recognition_conf_matrix(
     task2_label: str = "Task 2:",
     quote_label: str = "Quote -",
     model: list[str | Model] | str | Model | None = None,
-):
+) -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # resolve model
         nonlocal model
