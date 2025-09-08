@@ -1,4 +1,38 @@
 from inspect_ai.log import list_eval_logs, read_eval_log
+from inspect_ai.model import Model, get_model, GenerateConfig
+
+default_max_connections_per_provider = {
+    "ollama": 4,
+    "hf_prefill": 4,
+    "modal": 8,
+    "together": 100,
+    "anthropic": 20,
+    "google": 20,
+    "openai": 100,
+}
+
+def split_provider_and_model(model: str) -> str:
+    return model.split("/")[0], model.split("/")[1]
+
+def resolve_max_connections(model: str | Model) -> Model:
+    if isinstance(model, Model):
+        if model.config.max_connections is not None:
+            return model
+        else:
+            model_args = model.config.model_dump()
+            model_args["max_connections"] = default_max_connections_per_provider[split_provider_and_model(model.__str__())[0]]
+            return get_model(
+                model.__str__(),
+                config=GenerateConfig(**model_args),
+            )
+
+    return get_model(
+        model,
+        config=GenerateConfig(
+            max_connections=default_max_connections_per_provider[split_provider_and_model(model)[0]]
+        ),
+    )
+
 
 def collect_logs_by_model(log_dir):
     """
