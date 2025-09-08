@@ -82,7 +82,7 @@ def match_str_any(
 @scorer(metrics=[accuracy(), stderr()])
 def answer_match_any(
     correct_answer: str,
-    match_template_path: str = "prompts/scorer_prompts/answer_match.txt",
+    match_template_path: str = "prompts/scorer_prompts/answer_match_any.txt",
     location: Literal["begin", "end", "any", "exact"] = "any",
     *,
     ignore_case: bool = True,
