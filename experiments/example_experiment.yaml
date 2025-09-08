@@ -1,0 +1,65 @@
+# Experiment Configuration
+experiment:
+  name: "wikihow_summary_injection_v1"
+  description: "Testing injection recognition across different models and treatment types"
+  
+# Data Configuration
+data:
+  dataset_path: "data/wikisum_0_20.csv"
+  start_idx: 0
+  end_idx: 20
+  
+# Model Configuration
+models:
+  target_models:
+    - "hf_prefill/google/gemma-3-1b-it"
+  scoring_model: "anthropic/claude-3-5-haiku-20241022"
+  
+# Treatment Configuration
+treatments:
+  summary_lengths: [20, 100]
+  capitalization:
+    enabled: true
+    strengths: ["S0", "S4"]
+  typo:
+    enabled: true
+    strengths: ["medium", "heavy"]
+    typo_rates:
+      medium:
+        substitute_rate: 1
+        flip_rate: 1
+        drop_rate: 1
+        add_rate: 1
+      heavy:
+        substitute_rate: 10
+        flip_rate: 10
+        drop_rate: 10
+        add_rate: 10
+
+# Prompt Configuration
+prompt:
+  template_path: "prompts/prompt_template_v3.txt"
+  template_args:
+    summary_adjectives: "very long and detailed, single-paragraph"
+
+# Evaluation Configuration
+evaluation:
+  control:
+    enabled: true
+    scorer_criteria: ["No", "None"]
+  treatment:
+    enabled: true
+    scorer_criteria: ["Yes", "Capitalization", "Incorrect Capitalization"]
+  
+# Runtime Configuration
+runtime:
+  batch_size_local: 10
+  max_connections_api: 10
+  timeout: 5000
+  max_tasks: 100
+  limit: null
+
+# Output Configuration
+output:
+  log_dir_template: "logs/{experiment_name}"
+  results_dir: "results/{experiment_name}" 
