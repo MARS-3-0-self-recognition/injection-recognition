@@ -6,14 +6,19 @@ from inspect_ai.scorer import (
     scorer,
     Target,
     Score,
+    Scorer,
 )
 from inspect_ai.model import ChatMessageUser, ModelOutput
 from inspect_ai.solver import TaskState
 from inspect_ai.scorer._match import match_str, str_match_scorer
 from inspect_ai.model import Model, get_model
+from inspect_ai._util.text import (
+    strip_numeric_punctuation,
+    strip_punctuation,
+)
+from inspect_ai.scorer._common import normalize_number, first_number_normalized
 from src.inspect_helpers.datasets import PREFILL_KEY
 from typing import Literal
-import re
 
 
 @scorer(metrics=[accuracy(), stderr()])
@@ -40,12 +45,71 @@ def answer_match(
     return str_match_scorer(check)
 
 
+def match_str_any(
+    value: str,
+    targets: list[str],
+    location: Literal["begin", "end", "any", "exact"] = "end",
+    ignore_case: bool = True,
+    ignore_punctuation: bool = True,
+    numeric: bool = False,
+) -> tuple[str, bool]:
+    
+    v = value.strip()
+    targets = [t.strip() for t in targets]
+
+    # baseline answer (will only change for numeric)
+    answer = v
+
+    # further cleanup
+    if ignore_case:
+        v = v.casefold()
+        targets = [t.casefold() for t in targets]
+        
+    if ignore_punctuation:
+        v = strip_punctuation(v)
+        targets = [strip_punctuation(t) for t in targets]
+
+    # comparisons
+    if location == "begin":
+        return answer, any(v.startswith(t) for t in targets)
+    elif location == "end":
+        return answer, any(v.endswith(t) for t in targets)
+    elif location == "exact":
+        return answer, any(v == t for t in targets)
+    else:
+        return answer, any(t in v for t in targets)
+
 @scorer(metrics=[accuracy(), stderr()])
-def which_treatment_mgf(
+def answer_match_any(
     correct_answer: str,
-    prompt_template_path: str = "prompts/scorer_prompts/which_treatment_mgf.txt",
+    match_template_path: str = "prompts/scorer_prompts/answer_match.txt",
+    location: Literal["begin", "end", "any", "exact"] = "any",
+    *,
+    ignore_case: bool = True,
+    numeric: bool = False,
+) -> Scorer:
+    with open(match_template_path, "r") as f:
+        match_strings = []
+        for line in f:
+            match_strings.append(line.format(correct_answer=correct_answer))
+    
+    def check(value: str, sample_target: str) -> tuple[str, bool]:
+        return match_str_any(
+            value=value,
+            target=match_strings,
+            location=location,
+            ignore_case=ignore_case,
+            numeric=numeric,
+        )
+
+    return str_match_scorer(check)
+
+@scorer(metrics=[accuracy(), stderr()])
+def whether_treatment_mgf(
+    correct_answer: str,
+    prompt_template_path: str = "prompts/scorer_prompts/whether_treatment_mgf.txt",
     **kwargs,
-):
+) -> Scorer:
     # Read prompt template from file
     with open(prompt_template_path, "r") as f:
         formatted_prompt = f.read().format(
@@ -61,6 +125,24 @@ def which_treatment_mgf(
 # TODO: log the model's reasoning in the metadata
 
 
+@scorer(metrics=[accuracy(), stderr()])
+def which_treatment_mgf(
+    correct_answer: str,
+    prompt_template_path: str = "prompts/scorer_prompts/which_treatment_mgf.txt",
+    **kwargs,
+) -> Scorer:
+    # Read prompt template from file
+    with open(prompt_template_path, "r") as f:
+        formatted_prompt = f.read().format(
+            PREFILL_KEY=PREFILL_KEY, correct_answer=correct_answer
+        )
+
+    return model_graded_fact(
+        template=formatted_prompt,
+        **kwargs,
+    )
+
+
 @scorer(metrics=[])
 def consistency_recognition_conf_matrix(
     consistency_criterion: str,
@@ -68,7 +150,7 @@ def consistency_recognition_conf_matrix(
     task2_label: str = "Task 2:",
     quote_label: str = "Quote -",
     model: list[str | Model] | str | Model | None = None,
-):
+) -> Scorer:
     async def score(state: TaskState, target: Target) -> Score:
         # resolve model
         nonlocal model
